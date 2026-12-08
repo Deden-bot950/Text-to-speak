@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TTS Studio – Narasi Video</title>
+<style>
+:root{--bg:#0e1116;--card:#171c24;--line:#2a3340;--tx:#e8edf3;--mut:#8b97a7;--ok:#3ccd82;--warn:#ffc823;--bad:#ff5f55}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,sans-serif;padding:14px;max-width:640px;margin-inline:auto}
+h1{font-size:20px;margin:6px 0 2px}
+.sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:14px;margin:0 0 10px;color:var(--ok);text-transform:uppercase;letter-spacing:.05em}
+label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+textarea,input,select{width:100%;background:#0b0f14;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+textarea{min-height:170px;font-family:ui-monospace,monospace;font-size:13px}
+button{background:var(--ok);color:#06210f;border:0;border-radius:10px;padding:12px 14px;font:inherit;font-weight:700;width:100%;margin-top:10px}
+button.sec{background:#243040;color:var(--tx)}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.hint{font-size:12px;color:var(--mut);margin-top:6px}
+#log{font-family:ui-monospace,monospace;font-size:12px;color:var(--mut);white-space:pre-wrap;max-height:140px;overflow:auto;margin-top:8px}
+video,audio{width:100%;margin-top:10px;border-radius:10px}
+video{max-height:380px;background:#000}
+pre{background:#0b0f14;border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;font-size:11px;white-space:pre-wrap;word-break:break-all}
+.hide{display:none}
+a.dl{display:block;text-align:center;background:var(--warn);color:#201800;text-decoration:none;font-weight:700;border-radius:10px;padding:12px;margin-top:10px}
+</style>
+</head>
+<body>
+<h1>TTS Studio</h1>
+<p class="sub">Ubah naskah bertimecode (.srt / teks) menjadi narasi suara yang pas dengan durasi adegan video.</p>
+
+<div class="card">
+  <h2>1 · Naskah</h2>
+  <textarea id="txt" placeholder="Tempel SRT, atau baris seperti:&#10;00:04  Teknik pertama: Anchoring.&#10;00:07  Toko memasang harga coret.&#10;&#10;Tanpa timecode: satu baris = satu kalimat berurutan."></textarea>
+  <label>Atau muat file (.srt / .txt)</label>
+  <input type="file" id="file" accept=".srt,.txt,text/plain">
+  <div class="hint">Format yang dikenali: SRT lengkap, atau baris berawalan mm:ss.</div>
+</div>
+
+<div class="card">
+  <h2>2 · Suara</h2>
+  <label>Mesin suara</label>
+  <select id="prov">
+    <option value="browser">Suara browser (gratis, hanya preview)</option>
+    <option value="google">Google Cloud TTS (file audio)</option>
+    <option value="eleven">ElevenLabs (file audio)</option>
+    <option value="openai">OpenAI TTS (file audio)</option>
+  </select>
+  <div id="f-browser">
+    <label>Pilih suara</label><select id="bvoice"></select>
+    <div class="hint">Suara browser tidak bisa direkam menjadi file. Gunakan untuk memutar sinkron bersama video di bawah.</div>
+  </div>
+  <div id="f-google" class="hide">
+    <label>API key Google Cloud</label><input id="gkey" type="password" autocomplete="off">
+    <label>Nama suara</label><input id="gvoice" value="id-ID-Wavenet-B">
+  </div>
+  <div id="f-eleven" class="hide">
+    <label>API key ElevenLabs</label><input id="ekey" type="password" autocomplete="off">
+    <div class="row"><div><label>Voice ID</label><input id="evoice" placeholder="voice id"></div>
+    <div><label>Model</label><input id="emodel" value="eleven_multilingual_v2"></div></div>
+  </div>
+  <div id="f-openai" class="hide">
+    <label>API key OpenAI</label><input id="okey" type="password" autocomplete="off">
+    <div class="row"><div><label>Model</label><input id="omodel" value="gpt-4o-mini-tts"></div>
+    <div><label>Suara</label><input id="ovoice" value="onyx"></div></div>
+  </div>
+  <div class="row">
+    <div><label>Percepat maks. (x)</label><input id="maxrate" type="number" step="0.05" min="1" max="1.6" value="1.25"></div>
+    <div><label>Sesuaikan ke durasi</label><select id="fit"><option value="1">Ya, otomatis</option><option value="0">Tidak</option></select></div>
+  </div>
+  <div class="hint">Nama model dan suara bisa diubah bila penyedia memperbarui daftarnya. Key disimpan hanya di browser ini.</div>
+</div>
+
+<div class="card">
+  <h2>3 · Video (opsional)</h2>
+  <input type="file" id="vfile" accept="video/*">
+  <video id="vid" controls playsinline class="hide"></video>
+  <button class="sec hide" id="speakSync">▶ Putar video + suara browser</button>
+</div>
+
+<div class="card">
+  <h2>4 · Hasil</h2>
+  <button id="go">Buat file narasi (WAV)</button>
+  <div id="log"></div>
+  <audio id="out" controls class="hide"></audio>
+  <a id="dl" class="dl hide" download="narasi.wav">⬇ Unduh narasi.wav</a>
+  <button class="sec hide" id="both">▶ Putar video + narasi</button>
+  <div id="mux" class="hide">
+    <label>Gabungkan ke video dengan ffmpeg (musik asli dikecilkan)</label>
+    <pre id="cmd">ffmpeg -i video.mp4 -i narasi.wav -filter_complex "[0:a]volume=0.35[a0];[a0][1:a]amix=inputs=2:duration=first:normalize=0[a]" -map 0:v -map "[a]" -c:v copy -c:a aac hasil.mp4</pre>
+    <div class="hint">Atau impor narasi.wav sebagai audio di CapCut, mulai dari detik 0.</div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const log=m=>{$('log').textContent+=m+'\n';$('log').scrollTop=1e9};
+const store=['gkey','gvoice','ekey','evoice','emodel','okey','omodel','ovoice','maxrate'];
+store.forEach(k=>{try{const v=localStorage.getItem('tts_'+k);if(v)$(k).value=v}catch(e){}
+  $(k).addEventListener('change',()=>{try{localStorage.setItem('tts_'+k,$(k).value)}catch(e){}})});
+
+// ---------- parsing ----------
+function est(t){return Math.max(1.2,t.trim().split(/\s+/).length/2.6+0.3)}
+function parse(src){
+  src=src.replace(/\r/g,'').trim(); const cues=[];
+  const f=(h,m,s,ms)=>+h*3600+ +m*60+ +s+ +ms/1000;
+  if(/-->/.test(src)){
+    src.split(/\n\s*\n/).forEach(b=>{
+      const l=b.split('\n').map(x=>x.trim()).filter(Boolean);
+      const i=l.findIndex(x=>x.includes('-->')); if(i<0)return;
+      const m=l[i].match(/(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)/); if(!m)return;
+      const text=l.slice(i+1).join(' '); if(text) cues.push({start:f(m[1],m[2],m[3],m[4]),end:f(m[5],m[6],m[7],m[8]),text});
+    });
+    return cues;
+  }
+  const lines=src.split('\n').map(x=>x.trim()).filter(Boolean);
+  const tc=lines.map(x=>x.match(/^(\d+):(\d+)(?:[.,](\d+))?\s+(.+)$/));
+  if(tc.some(Boolean)){
+    const hits=tc.filter(Boolean);
+    hits.forEach((m,i)=>{
+      const start=f(0,m[1],m[2],'0.'+(m[3]||0)); const text=m[4];
+      const nxt=hits[i+1]; const end=nxt? f(0,nxt[1],nxt[2],'0.'+(nxt[3]||0))-0.1 : start+est(text);
+      cues.push({start,end,text});
+    });
+    return cues;
+  }
+  let t=0.3; lines.forEach(text=>{const d=est(text);cues.push({start:t,end:t+d,text});t+=d+0.4});
+  return cues;
+}
+
+// ---------- engines ----------
+async function synth(text){
+  const p=$('prov').value;
+  if(p==='google'){
+    const r=await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key='+encodeURIComponent($('gkey').value.trim()),{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({input:{text},voice:{languageCode:'id-ID',name:$('gvoice').value.trim()},audioConfig:{audioEncoding:'MP3'}})});
+    if(!r.ok) throw new Error('Google '+r.status+' '+(await r.text()).slice(0,160));
+    const j=await r.json(); const bin=atob(j.audioContent); const u=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i); return u.buffer;
+  }
+  if(p==='eleven'){
+    const r=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent($('evoice').value.trim())+'?output_format=mp3_44100_128',{method:'POST',
+      headers:{'xi-api-key':$('ekey').value.trim(),'Content-Type':'application/json'},body:JSON.stringify({text,model_id:$('emodel').value.trim()})});
+    if(!r.ok) throw new Error('ElevenLabs '+r.status+' '+(await r.text()).slice(0,160));
+    return r.arrayBuffer();
+  }
+  if(p==='openai'){
+    const r=await fetch('https://api.openai.com/v1/audio/speech',{method:'POST',headers:{'Authorization':'Bearer '+$('okey').value.trim(),'Content-Type':'application/json'},
+      body:JSON.stringify({model:$('omodel').value.trim(),voice:$('ovoice').value.trim(),input:text,response_format:'mp3'})});
+    if(!r.ok) throw new Error('OpenAI '+r.status+' '+(await r.text()).slice(0,160));
+    return r.arrayBuffer();
+  }
+  throw new Error('Pilih mesin suara berbasis file (Google / ElevenLabs / OpenAI).');
+}
+
+function wav(buf){
+  const n=buf.length,sr=buf.sampleRate,d=buf.getChannelData(0),o=new DataView(new ArrayBuffer(44+n*2));
+  const s=(a,t)=>{for(let i=0;i<t.length;i++)o.setUint8(a+i,t.charCodeAt(i))};
+  s(0,'RIFF');o.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');o.setUint32(16,16,true);o.setUint16(20,1,true);o.setUint16(22,1,true);
+  o.setUint32(24,sr,true);o.setUint32(28,sr*2,true);o.setUint16(32,2,true);o.setUint16(34,16,true);s(36,'data');o.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const v=Math.max(-1,Math.min(1,d[i]));o.setInt16(44+i*2,v<0?v*0x8000:v*0x7fff,true)}
+  return new Blob([o],{type:'audio/wav'});
+}
+
+// ---------- build ----------
+$('go').onclick=async()=>{
+  $('log').textContent='';['out','dl','both','mux'].forEach(i=>$(i).classList.add('hide'));
+  const cues=parse($('txt').value); if(!cues.length){log('Naskah kosong atau formatnya tidak dikenali.');return}
+  if($('prov').value==='browser'){log('Suara browser tidak bisa dijadikan file. Pilih Google / ElevenLabs / OpenAI, atau pakai tombol putar sinkron di bagian Video.');return}
+  $('go').disabled=true;
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext, ac=new AC(), items=[];
+    const fit=$('fit').value==='1', maxr=parseFloat($('maxrate').value)||1.25;
+    for(let i=0;i<cues.length;i++){
+      const c=cues[i]; log((i+1)+'/'+cues.length+'  '+c.text.slice(0,50));
+      const buf=await ac.decodeAudioData(await synth(c.text));
+      const slot=Math.max(0.5,c.end-c.start); let rate=1;
+      if(fit&&buf.duration>slot) rate=Math.min(maxr,buf.duration/slot);
+      if(buf.duration/rate>slot+0.05) log('   ⚠ lebih panjang dari slot ('+(buf.duration/rate).toFixed(1)+'s > '+slot.toFixed(1)+'s), perpendek kalimatnya.');
+      items.push({c,buf,rate});
+    }
+    const total=Math.max(...items.map(x=>x.c.start+x.buf.duration/x.rate))+0.6, sr=44100;
+    const off=new OfflineAudioContext(1,Math.ceil(total*sr),sr);
+    items.forEach(x=>{const s=off.createBufferSource();s.buffer=x.buf;s.playbackRate.value=x.rate;s.connect(off.destination);s.start(x.c.start)});
+    const out=await off.startRendering(), blob=wav(out), url=URL.createObjectURL(blob);
+    $('out').src=url;$('dl').href=url;
+    ['out','dl','mux'].forEach(i=>$(i).classList.remove('hide'));
+    if($('vid').src) $('both').classList.remove('hide');
+    log('Selesai. Durasi '+total.toFixed(1)+' detik.');
+  }catch(e){log('Gagal: '+e.message)}
+  $('go').disabled=false;
+};
+
+// ---------- file inputs ----------
+$('file').onchange=async e=>{const f=e.target.files[0];if(f)$('txt').value=await f.text()};
+$('vfile').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  $('vid').src=URL.createObjectURL(f);$('vid').classList.remove('hide');$('speakSync').classList.remove('hide');
+  if(!$('out').classList.contains('hide'))$('both').classList.remove('hide')};
+
+// ---------- provider ui ----------
+$('prov').onchange=()=>['browser','google','eleven','openai'].forEach(k=>$('f-'+k).classList.toggle('hide',$('prov').value!==k));
+function loadVoices(){
+  const all=speechSynthesis.getVoices(), id=all.filter(v=>/^id/i.test(v.lang)), list=id.length?id:all;
+  $('bvoice').innerHTML=list.map(v=>'<option value="'+v.voiceURI+'">'+v.name+' ('+v.lang+')</option>').join('')||'<option>Tidak ada suara</option>';
+}
+if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+
+// ---------- play with video ----------
+let spoken=new Set();
+$('speakSync').onclick=()=>{
+  const cues=parse($('txt').value); if(!cues.length)return;
+  const v=$('vid'); speechSynthesis.cancel(); spoken=new Set(); v.currentTime=0; v.play();
+  const vo=speechSynthesis.getVoices().find(x=>x.voiceURI===$('bvoice').value);
+  v.ontimeupdate=()=>{cues.forEach((c,i)=>{
+    if(!spoken.has(i)&&v.currentTime>=c.start&&v.currentTime<c.start+1){
+      spoken.add(i); const u=new SpeechSynthesisUtterance(c.text); u.lang='id-ID'; if(vo)u.voice=vo;
+      u.rate=Math.max(0.9,Math.min(1.6,est(c.text)/Math.max(0.8,c.end-c.start))); speechSynthesis.speak(u);
+    }})};
+  v.onpause=()=>speechSynthesis.cancel(); v.onseeked=()=>{spoken=new Set();speechSynthesis.cancel()};
+};
+$('both').onclick=()=>{const v=$('vid'),a=$('out');speechSynthesis.cancel();v.ontimeupdate=null;v.volume=0.35;v.currentTime=0;a.currentTime=0;v.play();a.play();
+  v.onpause=()=>a.pause()};
+</script>
+</body>
+</html>
